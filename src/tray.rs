@@ -19,6 +19,8 @@ use crate::app;
 const ICO_BYTES: &[u8] = include_bytes!("../app.ico");
 
 pub struct AppTray {
+    // 必须保持 TrayIcon 存活：drop 时会从任务栏移除图标
+    _tray: tray_icon::TrayIcon,
     autorun_item_id: MenuId,
     exit_item_id: MenuId,
 }
@@ -68,8 +70,8 @@ impl AppTray {
         menu.append(&autorun_item)?;
         menu.append(&exit_item)?;
 
-        // 创建托盘
-        let _tray = TrayIconBuilder::new()
+        // 创建托盘（存入 struct 保持存活，drop 会从任务栏移除图标）
+        let tray = TrayIconBuilder::new()
             .with_icon(icon)
             .with_menu(Box::new(menu))
             .with_tooltip(&format!("clipboard-online-rs :{port}"))
@@ -77,6 +79,7 @@ impl AppTray {
             .build()?;
 
         Ok(Self {
+            _tray: tray,
             autorun_item_id: autorun_item.id().clone(),
             exit_item_id: exit_item.id().clone(),
         })
