@@ -20,8 +20,6 @@ use std::sync::Arc;
 use tao::event::{Event, WindowEvent};
 use tao::event_loop::ControlFlow;
 
-use crate::app::App;
-use crate::config::Config;
 use crate::server::AppState;
 
 fn main() -> anyhow::Result<()> {
@@ -41,8 +39,7 @@ fn main() -> anyhow::Result<()> {
     let temp_path = exec_path.join(&config.temp_dir);
     file::create_directory(&temp_path)?;
 
-    // 4. 创建应用
-    let _app = App::new(config.clone(), exec_path.clone());
+    // 4.（App 结构体已移除，仅保留注册表函数）
 
     // 5. 绑定端口（冲突时弹窗提示）
     let addr = format!("0.0.0.0:{}", config.port);
@@ -107,7 +104,7 @@ fn main() -> anyhow::Result<()> {
         }
     });
 
-    Ok(())
+    // event_loop.run() 返回 !（永不返回），不会到达此处
 }
 
 /// 初始化日志。

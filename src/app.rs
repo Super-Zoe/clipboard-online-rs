@@ -1,22 +1,8 @@
 //! 应用程序（对应 Go app.go + action/autorun.go + action/exit.go）。
-
-use std::path::PathBuf;
+//!
+//! 开机自启通过注册表操作（见下方函数）。
 
 use anyhow::Result;
-
-use crate::config::Config;
-
-/// 应用程序状态。
-pub struct App {
-    pub config: Config,
-    pub exec_path: PathBuf,
-}
-
-impl App {
-    pub fn new(config: Config, exec_path: PathBuf) -> Self {
-        Self { config, exec_path }
-    }
-}
 
 // ---------- 开机自启（注册表） ----------
 

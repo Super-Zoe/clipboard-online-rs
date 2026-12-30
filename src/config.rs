@@ -28,20 +28,6 @@ impl Default for LogLevel {
     }
 }
 
-impl LogLevel {
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            Self::Panic => "panic",
-            Self::Fatal => "fatal",
-            Self::Error => "error",
-            Self::Warn => "warning",
-            Self::Info => "info",
-            Self::Debug => "debug",
-            Self::Trace => "trace",
-        }
-    }
-}
-
 /// 通知配置。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NotifyConfig {

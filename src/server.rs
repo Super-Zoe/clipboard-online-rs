@@ -17,7 +17,7 @@ use axum::{
     http::{HeaderMap, StatusCode},
     middleware,
     response::{IntoResponse, Response},
-    routing::{get, post},
+    routing::get,
     Json, Router,
 };
 use base64::Engine;
@@ -63,7 +63,7 @@ pub fn build_app(state: Arc<AppState>) -> Router {
 
 /// API 版本检查中间件。
 async fn api_version_middleware(
-    State(state): State<Arc<AppState>>,
+    _state: State<Arc<AppState>>,
     headers: HeaderMap,
     request: Request,
     next: middleware::Next,

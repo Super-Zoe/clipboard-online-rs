@@ -46,17 +46,6 @@ pub enum ContentType {
     Unknown,
 }
 
-impl ContentType {
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            Self::Text => "text",
-            Self::File => "file",
-            Self::Bitmap => "bitmap",
-            Self::Unknown => "unknown",
-        }
-    }
-}
-
 /// 检测剪贴板当前内容类型。
 pub fn content_type() -> Result<ContentType> {
     let formats = [CF_HDROP, CF_DIBV5, CF_UNICODETEXT];
@@ -152,7 +141,6 @@ pub fn get_bitmap_bytes() -> Result<Vec<u8>> {
         let header_size = *(locked as *const u32);
         let width = *(locked.add(4) as *const i32);
         let height = *(locked.add(8) as *const i32);
-        let planes = *(locked.add(12) as *const u16);
         let bit_count = *(locked.add(14) as *const u16);
         let compression = *(locked.add(16) as *const u32);
         let size_image = *(locked.add(20) as *const u32);
@@ -275,7 +263,7 @@ pub fn set_files(paths: &[String]) -> Result<()> {
 
         ptr::write_bytes(locked as *mut u8, 0, total_size as usize);
 
-        let df = (locked as *mut u8 as *mut DropFiles);
+        let df = locked as *mut u8 as *mut DropFiles;
         (*df).p_files = drop_files_size as u32;
         (*df).f_nc = 1;
         (*df).f_wide = 0;
