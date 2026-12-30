@@ -28,11 +28,13 @@ pub struct AppTray {
 /// 加载托盘图标：内嵌 → 文件 → 内存默认（永不失败）
 fn load_icon() -> Icon {
     // 1. 内嵌图标释放到临时目录并加载（exe 自包含）
+    //    仅在文件不存在时写入，避免每次启动都写磁盘
     let temp_icon = std::env::temp_dir().join("clipboard-online-rs-icon.ico");
-    if std::fs::write(&temp_icon, ICO_BYTES).is_ok() {
-        if let Ok(icon) = Icon::from_path(&temp_icon, Some((32, 32))) {
-            return icon;
-        }
+    if !temp_icon.exists() {
+        let _ = std::fs::write(&temp_icon, ICO_BYTES);
+    }
+    if let Ok(icon) = Icon::from_path(&temp_icon, Some((32, 32))) {
+        return icon;
     }
     // 2. exe 同目录 app.ico（用户自定义覆盖）
     if let Ok(exec_path) = std::env::current_exe() {

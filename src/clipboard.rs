@@ -118,10 +118,8 @@ pub fn get_files() -> Result<Vec<String>> {
         for i in 0..count {
             let len = DragQueryFileW(locked, i, buf.as_mut_ptr(), buf.len() as u32);
             if len > 0 {
-                let s: String = buf[..(len as usize)]
-                    .iter()
-                    .map(|&c| char::from_u32(c as u32).unwrap_or('?'))
-                    .collect();
+                // 直接用 from_utf16_lossy，避免逐字符 char::from_u32 开销
+                let s = String::from_utf16_lossy(&buf[..(len as usize)]);
                 files.push(s);
             }
         }
@@ -152,7 +150,6 @@ pub fn get_bitmap_bytes() -> Result<Vec<u8>> {
         let header_size = *(locked as *const u32);
         let width = *(locked.add(4) as *const i32);
         let height = *(locked.add(8) as *const i32);
-        let planes = *(locked.add(12) as *const u16);
         let bit_count = *(locked.add(14) as *const u16);
         let compression = *(locked.add(16) as *const u32);
         let size_image = *(locked.add(20) as *const u32);
@@ -251,11 +248,9 @@ pub fn set_files(paths: &[String]) -> Result<()> {
         }
         EmptyClipboard();
 
-        let mut utf16: Vec<u16> = Vec::new();
+        let mut utf16: Vec<u16> = Vec::with_capacity(paths.len() * 260);
         for path in paths {
-            for c in path.encode_utf16() {
-                utf16.push(c);
-            }
+            utf16.extend(path.encode_utf16());
             utf16.push(0);
         }
         utf16.push(0); // 双 null 终止
@@ -298,11 +293,13 @@ pub fn set_files(paths: &[String]) -> Result<()> {
 }
 
 /// 读取 UTF-16LE 字符串（null 结尾）。
+/// 按 u16 扫描：步长 2 字节，比逐字节快一倍
 unsafe fn read_utf16(ptr: *const u8) -> String {
-    let mut len = 0;
-    while *ptr.add(len * 2) != 0 || *ptr.add(len * 2 + 1) != 0 {
+    let u16_ptr = ptr as *const u16;
+    let mut len = 0usize;
+    while *u16_ptr.add(len) != 0 {
         len += 1;
     }
-    let slice = std::slice::from_raw_parts(ptr as *const u16, len);
+    let slice = std::slice::from_raw_parts(u16_ptr, len);
     String::from_utf16_lossy(slice)
 }

@@ -281,7 +281,7 @@ async fn set_handler(
     if content_type == "text" {
         return set_text_handler(&state, body).await;
     }
-    set_file_handler(&state, headers, body).await
+    set_file_handler(&state, content_type, body).await
 }
 
 async fn set_text_handler(state: &Arc<AppState>, body: axum::body::Bytes) -> Response {
@@ -312,10 +312,9 @@ async fn set_text_handler(state: &Arc<AppState>, body: axum::body::Bytes) -> Res
 
 async fn set_file_handler(
     state: &Arc<AppState>,
-    headers: HeaderMap,
+    content_type: &str,
     body: axum::body::Bytes,
 ) -> Response {
-    let content_type = get_header(&headers, "x-content-type").unwrap_or_default();
     let file_body: FileBody = match serde_json::from_slice(&body) {
         Ok(b) => b,
         Err(e) => {
@@ -373,11 +372,10 @@ async fn set_file_handler(
 
 // ---------- 中间件辅助 ----------
 
-fn get_header(headers: &HeaderMap, name: &str) -> Option<String> {
+fn get_header<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
     headers
         .get(name)
         .and_then(|v| v.to_str().ok())
-        .map(|s| s.to_string())
 }
 
 async fn not_found_handler() -> Response {
