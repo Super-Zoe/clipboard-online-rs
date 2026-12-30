@@ -1,0 +1,43 @@
+[package]
+name = "clipboard-online-rs"
+version = "1.0.0"
+edition = "2021"
+description = "Rust port of clipboard-online: Windows clipboard bridge for iOS/Android"
+
+[[bin]]
+name = "clipboard-online-rs"
+path = "src/main.rs"
+
+[dependencies]
+# HTTP server
+axum = { version = "0.7", features = ["multipart"] }
+tokio = { version = "1", features = ["full"] }
+tower-http = { version = "0.6", features = ["trace", "cors"] }
+
+# Serialization
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# Windows registry (开机自启)
+winreg = "0.52"
+
+# Image processing (BMP decode → PNG encode)
+image = { version = "0.25", default-features = false, features = ["bmp", "png"] }
+
+# Auth / encoding
+md-5 = "0.10"
+base64 = "0.22"
+hex = "0.4"
+
+# Logging / time
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+chrono = "0.4"
+
+# Utils
+anyhow = "1"
+
+[profile.release]
+opt-level = 3
+lto = true
+strip = true
