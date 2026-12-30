@@ -44,9 +44,10 @@ fn main() -> anyhow::Result<()> {
     // 4. 创建应用
     let _app = App::new(config.clone(), exec_path.clone());
 
-    // 5. 绑定端口（同步绑定，避免额外创建 tokio runtime）
+    // 5. 绑定端口（冲突时弹窗提示）
     let addr = format!("0.0.0.0:{}", config.port);
-    let listener = match std::net::TcpListener::bind(&addr) {
+    let bind_rt = tokio::runtime::Runtime::new().expect("failed to create tokio runtime");
+    let listener = match bind_rt.block_on(tokio::net::TcpListener::bind(&addr)) {
         Ok(l) => l,
         Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => {
             show_error_box(&format!(
@@ -73,9 +74,7 @@ fn main() -> anyhow::Result<()> {
                 exec_path: http_exec_path,
             });
             let app_router = server::build_app(state);
-            // 将 std TcpListener 转为 tokio TcpListener（零成本，兼容 std listener）
-            let tokio_listener = tokio::net::TcpListener::from_std(listener).expect("from_std");
-            axum::serve(tokio_listener, app_router.into_make_service())
+            axum::serve(listener, app_router.into_make_service())
                 .await
                 .expect("HTTP server error");
         });
