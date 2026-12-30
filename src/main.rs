@@ -5,6 +5,9 @@
 //! 2. 后台线程启动 HTTP 服务器
 //! 3. 主线程：系统托盘图标 + 事件循环
 
+// GUI 子系统：运行时不弹黑色控制台窗口（对应 Go manifest）
+#![windows_subsystem = "windows"]
+
 mod app;
 mod clipboard;
 mod config;
@@ -40,19 +43,22 @@ fn main() -> anyhow::Result<()> {
     // 4. 创建应用
     let _app = App::new(config.clone(), exec_path.clone());
 
-    // 5. 绑定端口（主线程，冲突时给出清晰提示而非 panic）
+    // 5. 绑定端口（主线程，冲突时弹窗提示而非 panic）
     let addr = format!("0.0.0.0:{}", config.port);
     // 用临时 tokio runtime 完成异步绑定
     let bind_rt = tokio::runtime::Runtime::new().expect("failed to create tokio runtime");
     let listener = match bind_rt.block_on(tokio::net::TcpListener::bind(&addr)) {
-       Ok(l) => l,
+        Ok(l) => l,
         Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => {
-            eprintln!("错误: 端口 {} 已被占用（可能已有一个实例在运行）。", config.port);
-            eprintln!("请先关闭旧实例，或修改 config.json 中的 port。");
+            // GUI 子系统无弹窗，用 MessageBox 提示（对应 Go ni.ShowError）
+            show_error_box(&format!(
+                "端口 {} 已被占用（可能已有一个实例在运行）。\n请先关闭旧实例，或修改 config.json 中的 port。",
+                config.port
+            ));
             std::process::exit(1);
         }
         Err(e) => {
-            eprintln!("错误: 无法绑定端口 {} — {}", config.port, e);
+            show_error_box(&format!("无法绑定端口 {} — {}", config.port, e));
             std::process::exit(1);
         }
     };
@@ -113,4 +119,29 @@ fn init_logging(level: crate::config::LogLevel, exec_path: &PathBuf) -> anyhow::
         .with_writer(std::sync::Mutex::new(file))
         .init();
     Ok(())
+}
+
+/// Windows 弹窗提示（GUI 子系统下控制台不可见，对应 Go walk NotifyIcon.ShowError）。
+fn show_error_box(message: &str) {
+    #[link(name = "user32")]
+    extern "system" {
+        fn MessageBoxW(
+            hWnd: *const std::ffi::c_void,
+            text: *const u16,
+            caption: *const u16,
+            typ: u32,
+        ) -> i32;
+    }
+    let text: Vec<u16> = message.encode_utf16().chain(std::iter::once(0)).collect();
+    let caption: Vec<u16> = "clipboard-online-rs".encode_utf16().chain(std::iter::once(0)).collect();
+    const MB_ICONERROR: u32 = 0x0000_0010;
+    const MB_OK: u32 = 0x0000_0000;
+    unsafe {
+        MessageBoxW(
+            std::ptr::null(),
+            text.as_ptr(),
+            caption.as_ptr(),
+            MB_OK | MB_ICONERROR,
+        );
+    }
 }
