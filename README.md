@@ -9,6 +9,7 @@
 - API 版本检查（X-API-Version: 1）
 - Authkey 认证（md5(authkey.timeKey)）
 - 临时文件管理（reserveHistory 配置）
+- 系统托盘图标：右键菜单「开机启动」切换开机自启、「退出」关闭应用
 - 开机自启（注册表）
 
 ## 构建

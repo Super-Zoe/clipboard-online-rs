@@ -2,9 +2,8 @@
 //!
 //! 对应 Go main.go：
 //! 1. 加载配置/日志
-//! 2. 创建应用
-//! 3. 启动 HTTP 服务器
-//! 4. 阻塞主线程（保持运行）
+//! 2. 后台线程启动 HTTP 服务器
+//! 3. 主线程：系统托盘图标 + 事件循环
 
 mod app;
 mod clipboard;
@@ -12,19 +11,16 @@ mod config;
 mod file;
 mod notify;
 mod server;
+mod tray;
 
-use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::Arc;
-
-use tokio::net::TcpListener;
 
 use crate::app::App;
 use crate::config::Config;
 use crate::server::AppState;
 
-#[tokio::main]
-async fn main() -> anyhow::Result<()> {
+fn main() -> anyhow::Result<()> {
     // 1. 加载配置
     let exec_path = std::env::current_exe()?
         .parent()
@@ -44,37 +40,38 @@ async fn main() -> anyhow::Result<()> {
     // 4. 创建应用
     let _app = App::new(config.clone(), exec_path.clone());
 
-    // 5. 启动 HTTP 服务器
-    let state = Arc::new(AppState {
-        config: Arc::new(config.clone()),
-        exec_path: exec_path.clone(),
+    // 5. 启动 HTTP 服务器（后台线程 + tokio）
+    let http_config = config.clone();
+    let http_exec_path = exec_path.clone();
+    std::thread::spawn(move || {
+        let rt = tokio::runtime::Runtime::new().expect("failed to create tokio runtime");
+        let port = http_config.port.clone();
+        rt.block_on(async move {
+            let state = Arc::new(AppState {
+                config: Arc::new(http_config),
+                exec_path: http_exec_path,
+            });
+            let app_router = server::build_app(state);
+            let addr = format!("0.0.0.0:{}", port);
+            let listener = tokio::net::TcpListener::bind(&addr)
+                .await
+                .expect("failed to bind");
+            tracing::info!("HTTP server listening on http://{addr}");
+            axum::serve(listener, app_router.into_make_service())
+                .await
+                .expect("HTTP server error");
+        });
     });
 
-    let app_router = server::build_app(state.clone());
+    // 6. 创建系统托盘
+    let app_tray = tray::AppTray::new(&exec_path, &config.port)?;
 
-    let addr: SocketAddr = format!("0.0.0.0:{}", config.port)
-        .parse()
-        .map_err(|e| anyhow::anyhow!("invalid port: {e}"))?;
-
-    let listener = TcpListener::bind(addr).await?;
-    tracing::info!("HTTP server listening on http://{addr}");
-
-    // 启动 HTTP 服务器（后台）
-    tokio::spawn(async move {
-        axum::serve(listener, app_router.into_make_service())
-            .await
-            .unwrap_or_else(|e| tracing::error!("HTTP server error: {e}"));
-    });
-
-    // 6. 阻塞主线程（保持运行，对应 Go walk.MainWindow.Run()）
-    tracing::info!("app running, press Ctrl+C to exit");
+    // 7. 阻塞主线程（保持托盘运行，对应 Go walk.MainWindow.Run()）
+    tracing::info!("app running with tray icon, close via tray menu");
     loop {
         std::thread::park();
-        // 被 Ctrl+C 唤醒时退出
-        break;
+        // Ctrl+C 或托盘"退出"菜单触发 exit
     }
-
-    Ok(())
 }
 
 /// 初始化日志（对应 Go init 中的日志配置）。
@@ -83,7 +80,9 @@ fn init_logging(level: crate::config::LogLevel, exec_path: &PathBuf) -> anyhow::
     use tracing_subscriber::fmt;
 
     let level_filter = match level {
-        crate::config::LogLevel::Panic | crate::config::LogLevel::Fatal | crate::config::LogLevel::Error => LevelFilter::ERROR,
+        crate::config::LogLevel::Panic
+        | crate::config::LogLevel::Fatal
+        | crate::config::LogLevel::Error => LevelFilter::ERROR,
         crate::config::LogLevel::Warn => LevelFilter::WARN,
         crate::config::LogLevel::Info => LevelFilter::INFO,
         crate::config::LogLevel::Debug => LevelFilter::DEBUG,

@@ -21,6 +21,9 @@ serde_json = "1"
 # Windows registry (开机自启)
 winreg = "0.52"
 
+# System tray
+tray-icon = "0.19"
+
 # Image processing (BMP decode → PNG encode)
 image = { version = "0.25", default-features = false, features = ["bmp", "png"] }
 
