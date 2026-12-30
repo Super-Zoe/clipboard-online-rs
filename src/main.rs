@@ -40,23 +40,35 @@ fn main() -> anyhow::Result<()> {
     // 4. 创建应用
     let _app = App::new(config.clone(), exec_path.clone());
 
-    // 5. 启动 HTTP 服务器（后台线程 + tokio）
+    // 5. 绑定端口（主线程，冲突时给出清晰提示而非 panic）
+    let addr = format!("0.0.0.0:{}", config.port);
+    // 用临时 tokio runtime 完成异步绑定
+    let bind_rt = tokio::runtime::Runtime::new().expect("failed to create tokio runtime");
+    let listener = match bind_rt.block_on(tokio::net::TcpListener::bind(&addr)) {
+       Ok(l) => l,
+        Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => {
+            eprintln!("错误: 端口 {} 已被占用（可能已有一个实例在运行）。", config.port);
+            eprintln!("请先关闭旧实例，或修改 config.json 中的 port。");
+            std::process::exit(1);
+        }
+        Err(e) => {
+            eprintln!("错误: 无法绑定端口 {} — {}", config.port, e);
+            std::process::exit(1);
+        }
+    };
+    tracing::info!("HTTP server listening on http://{addr}");
+
+    // 6. 启动 HTTP 服务器（后台线程 + tokio）
     let http_config = config.clone();
     let http_exec_path = exec_path.clone();
     std::thread::spawn(move || {
         let rt = tokio::runtime::Runtime::new().expect("failed to create tokio runtime");
-        let port = http_config.port.clone();
         rt.block_on(async move {
             let state = Arc::new(AppState {
                 config: Arc::new(http_config),
                 exec_path: http_exec_path,
             });
             let app_router = server::build_app(state);
-            let addr = format!("0.0.0.0:{}", port);
-            let listener = tokio::net::TcpListener::bind(&addr)
-                .await
-                .expect("failed to bind");
-            tracing::info!("HTTP server listening on http://{addr}");
             axum::serve(listener, app_router.into_make_service())
                 .await
                 .expect("HTTP server error");
