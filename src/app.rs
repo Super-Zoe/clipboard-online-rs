@@ -48,8 +48,13 @@ pub fn enable_autorun() -> Result<()> {
 
 /// 禁用开机自启。
 pub fn disable_autorun() -> Result<()> {
+    use winreg::enums::{KEY_READ, KEY_WRITE};
     let key = winreg::RegKey::predef(0x80000001u32 as isize);
-    let run_key = key.open_subkey("SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run")?;
+    // open_subkey 默认只读，删除值需要写权限（否则 os error 5 拒绝访问）
+    let run_key = key.open_subkey_with_flags(
+        "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run",
+        KEY_READ | KEY_WRITE,
+    )?;
     run_key.delete_value(REG_KEY)?;
     Ok(())
 }
