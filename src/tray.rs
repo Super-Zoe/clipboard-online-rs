@@ -65,7 +65,7 @@ impl AppTray {
         // 菜单（对应 Go autorun/exit actions）
         let is_autorun = app::query_autorun().unwrap_or(false);
         let autorun_item = CheckMenuItem::new("开机启动", true, is_autorun, None);
-        let exit_item = MenuItem::new("退出", false, None);
+        let exit_item = MenuItem::new("退出", true, None);
         let menu = Menu::new();
         menu.append(&autorun_item)?;
         menu.append(&exit_item)?;
