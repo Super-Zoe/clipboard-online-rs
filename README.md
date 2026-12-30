@@ -9,7 +9,7 @@
 - API 版本检查（X-API-Version: 1）
 - Authkey 认证（md5(authkey.timeKey)）
 - 临时文件管理（reserveHistory 配置）
-- 系统托盘图标（阿里云 ESA 主题图标已内嵌 exe，无需外部文件）
+- 系统托盘图标（阿里云 ESA 主题，已自动裁剪白边，内嵌 exe）
 - 右键菜单：「开机启动」（带勾选标记，按注册表状态显示）、「退出」
 - 开机自启（注册表）
 
