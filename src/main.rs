@@ -1,11 +1,9 @@
 //! clipboard-online-rs：入口。
 //!
-//! 对应 Go main.go：
 //! 1. 加载配置/日志
 //! 2. 后台线程启动 HTTP 服务器
-//! 3. 主线程：系统托盘图标 + 事件循环
+//! 3. 主线程：tao 事件循环（Windows 消息循环，托盘菜单事件依赖它）
 
-// GUI 子系统：运行时不弹黑色控制台窗口（对应 Go manifest）
 #![windows_subsystem = "windows"]
 
 mod app;
@@ -18,6 +16,9 @@ mod tray;
 
 use std::path::PathBuf;
 use std::sync::Arc;
+
+use tao::event::{Event, WindowEvent};
+use tao::event_loop::ControlFlow;
 
 use crate::app::App;
 use crate::config::Config;
@@ -43,14 +44,12 @@ fn main() -> anyhow::Result<()> {
     // 4. 创建应用
     let _app = App::new(config.clone(), exec_path.clone());
 
-    // 5. 绑定端口（主线程，冲突时弹窗提示而非 panic）
+    // 5. 绑定端口（冲突时弹窗提示）
     let addr = format!("0.0.0.0:{}", config.port);
-    // 用临时 tokio runtime 完成异步绑定
     let bind_rt = tokio::runtime::Runtime::new().expect("failed to create tokio runtime");
     let listener = match bind_rt.block_on(tokio::net::TcpListener::bind(&addr)) {
         Ok(l) => l,
         Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => {
-            // GUI 子系统无弹窗，用 MessageBox 提示（对应 Go ni.ShowError）
             show_error_box(&format!(
                 "端口 {} 已被占用（可能已有一个实例在运行）。\n请先关闭旧实例，或修改 config.json 中的 port。",
                 config.port
@@ -81,18 +80,30 @@ fn main() -> anyhow::Result<()> {
         });
     });
 
-    // 6. 创建系统托盘
-    let app_tray = tray::AppTray::new(&exec_path, &config.port)?;
+    // 7. 创建系统托盘
+    let _app_tray = tray::AppTray::new(&exec_path, &config.port)?;
 
-    // 7. 阻塞主线程（保持托盘运行，对应 Go walk.MainWindow.Run()）
-    tracing::info!("app running with tray icon, close via tray menu");
-    loop {
-        std::thread::park();
-        // Ctrl+C 或托盘"退出"菜单触发 exit
-    }
+    // 8. tao 事件循环（Windows 消息循环，托盘菜单事件依赖它）
+    tracing::info!("app running with tray icon");
+    let event_loop = tao::event_loop::EventLoop::new();
+    event_loop.run(|event, _, control_flow| {
+        match event {
+            Event::WindowEvent {
+                event: WindowEvent::CloseRequested,
+                ..
+            } => *control_flow = ControlFlow::Exit,
+            Event::WindowEvent {
+                event: WindowEvent::Destroyed,
+                ..
+            } => *control_flow = ControlFlow::Exit,
+            _ => {}
+        }
+    });
+
+    Ok(())
 }
 
-/// 初始化日志（对应 Go init 中的日志配置）。
+/// 初始化日志。
 fn init_logging(level: crate::config::LogLevel, exec_path: &PathBuf) -> anyhow::Result<()> {
     use tracing_subscriber::filter::LevelFilter;
     use tracing_subscriber::fmt;
@@ -121,7 +132,7 @@ fn init_logging(level: crate::config::LogLevel, exec_path: &PathBuf) -> anyhow::
     Ok(())
 }
 
-/// Windows 弹窗提示（GUI 子系统下控制台不可见，对应 Go walk NotifyIcon.ShowError）。
+/// Windows 弹窗提示。
 fn show_error_box(message: &str) {
     #[link(name = "user32")]
     extern "system" {

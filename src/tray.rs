@@ -66,7 +66,7 @@ impl AppTray {
             .with_icon(icon)
             .with_menu(Box::new(menu))
             .with_tooltip(&format!("clipboard-online-rs :{port}"))
-            .with_menu_on_left_click(true)
+            .with_menu_on_left_click(false)
             .build()?;
 
         // 菜单事件（对应 Go action.Triggered）
