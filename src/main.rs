@@ -81,12 +81,19 @@ fn main() -> anyhow::Result<()> {
     });
 
     // 7. 创建系统托盘
-    let _app_tray = tray::AppTray::new(&exec_path, &config.port)?;
+    let app_tray = tray::AppTray::new(&exec_path, &config.port)?;
 
-    // 8. tao 事件循环（Windows 消息循环，托盘菜单事件依赖它）
+    // 8. tao 事件循环（Windows 消息循环）
+    //    每帧轮询 MenuEvent 通道（tray-icon 官方推荐集成模式：
+    //    set_event_handler 与 receiver 通道互斥，且 handler 依赖消息循环派发，
+    //    tao 循环中不派发，故轮询通道）
     tracing::info!("app running with tray icon");
     let event_loop = tao::event_loop::EventLoop::new();
-    event_loop.run(|event, _, control_flow| {
+    event_loop.run(move |event, _, control_flow| {
+        // 轮询托盘菜单事件（右键菜单「开机启动」「退出」）
+        while let Ok(menu_event) = tray_icon::menu::MenuEvent::receiver().try_recv() {
+            app_tray.handle_menu_event(&menu_event);
+        }
         match event {
             Event::WindowEvent {
                 event: WindowEvent::CloseRequested,

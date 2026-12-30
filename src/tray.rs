@@ -1,21 +1,29 @@
 //! 系统托盘（对应 Go lxn/walk NotifyIcon + 菜单）。
 //!
-//! - 托盘图标：exe 编译期内嵌（include_bytes!）→ 释放到临时目录加载 → 内存默认图标
+//! - 托盘图标：内嵌 exe → app.ico 文件 → 内存默认图标
 //! - 右键菜单：「开机启动」（可勾选）、「退出」
+//! - 菜单事件由 main.rs 的 tao 事件循环轮询 MenuEvent::receiver() 处理
+//!   （set_event_handler 与 receiver 通道互斥，且 handler 依赖消息循环派发，
+//!    tao 循环中不派发，故采用轮询模式）
 
 use anyhow::Result;
-use tray_icon::{menu::Menu, menu::CheckMenuItem, menu::MenuItem, Icon, TrayIconBuilder, TrayIconEvent};
+use tray_icon::menu::Menu;
+use tray_icon::menu::CheckMenuItem;
+use tray_icon::menu::MenuItem;
+use tray_icon::menu::MenuId;
+use tray_icon::{Icon, TrayIconBuilder};
 
 use crate::app;
 
-/// 编译期内嵌的 app.ico（随 exe 走，无需外部文件）
+/// 编译期内嵌的 app.ico（随 exe 走）
 const ICO_BYTES: &[u8] = include_bytes!("../app.ico");
 
 pub struct AppTray {
-    tray: tray_icon::TrayIcon,
+    autorun_item_id: MenuId,
+    exit_item_id: MenuId,
 }
 
-/// 加载托盘图标：内嵌资源释放 → exe 同目录文件 → 内存默认图标（永不失败）
+/// 加载托盘图标：内嵌 → 文件 → 内存默认（永不失败）
 fn load_icon() -> Icon {
     // 1. 内嵌图标释放到临时目录并加载（exe 自包含）
     let temp_icon = std::env::temp_dir().join("clipboard-online-rs-icon.ico");
@@ -32,7 +40,7 @@ fn load_icon() -> Icon {
             }
         }
     }
-    // 3. 内存生成默认图标（32x32 蓝色方块，最终兜底）
+    // 3. 内存生成默认图标（32x32 蓝色方块，兜底）
     tracing::warn!("icon load failed, using generated default icon");
     let size = 32u32;
     let mut rgba = vec![0u8; (size * size * 4) as usize];
@@ -53,7 +61,6 @@ impl AppTray {
         let icon = load_icon();
 
         // 菜单（对应 Go autorun/exit actions）
-        // 「开机启动」为可勾选项（对应 Go action.SetCheckable(true) + SetChecked）
         let is_autorun = app::query_autorun().unwrap_or(false);
         let autorun_item = CheckMenuItem::new("开机启动", true, is_autorun, None);
         let exit_item = MenuItem::new("退出", false, None);
@@ -62,40 +69,35 @@ impl AppTray {
         menu.append(&exit_item)?;
 
         // 创建托盘
-        let tray = TrayIconBuilder::new()
+        let _tray = TrayIconBuilder::new()
             .with_icon(icon)
             .with_menu(Box::new(menu))
             .with_tooltip(&format!("clipboard-online-rs :{port}"))
             .with_menu_on_left_click(false)
             .build()?;
 
-        // 菜单事件（对应 Go action.Triggered）
-        // muda 菜单项含 Rc（非 Send），回调中无法直接 set_checked；
-        // 点击后切换注册表状态，勾选标记在下次启动时按注册表状态刷新。
-        let autorun_item_id = autorun_item.id().clone();
-        let exit_item_id = exit_item.id().clone();
-        tray_icon::menu::MenuEvent::set_event_handler(Some(move |event: tray_icon::menu::MenuEvent| {
-            if event.id() == &exit_item_id {
-                std::process::exit(0);
-            } else if event.id() == &autorun_item_id {
-                // 切换开机启动（注册表）
-                if app::query_autorun().unwrap_or(false) {
-                    if let Err(e) = app::disable_autorun() {
-                        tracing::warn!("failed to disable autorun: {e}");
-                    }
-                } else {
-                    if let Err(e) = app::enable_autorun() {
-                        tracing::warn!("failed to enable autorun: {e}");
-                    }
-                }
-            }
-        }));
-
-        Ok(Self { tray })
+        Ok(Self {
+            autorun_item_id: autorun_item.id().clone(),
+            exit_item_id: exit_item.id().clone(),
+        })
     }
 
-    /// 显示通知（对应 Go NotifyIcon.ShowInfo）。
-    pub fn show_notification(&self, title: &str, message: &str) {
-        tracing::info!("[{title}] {message}");
+    /// 处理菜单事件（由 main.rs 的 tao 事件循环轮询调用）。
+    pub fn handle_menu_event(&self, event: &tray_icon::menu::MenuEvent) {
+        if event.id() == &self.exit_item_id {
+            // 「退出」：关闭应用（对应 Go exitHandler）
+            std::process::exit(0);
+        } else if event.id() == &self.autorun_item_id {
+            // 「开机启动」：切换注册表（对应 Go AutoRunAction）
+            if app::query_autorun().unwrap_or(false) {
+                if let Err(e) = app::disable_autorun() {
+                    tracing::warn!("failed to disable autorun: {e}");
+                }
+            } else {
+                if let Err(e) = app::enable_autorun() {
+                    tracing::warn!("failed to enable autorun: {e}");
+                }
+            }
+        }
     }
 }
